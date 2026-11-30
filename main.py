@@ -1,64 +1,52 @@
-import json,math,os,sys
-def med(a):
-  a=sorted(a);n=len(a)
-  return a[n//2] if n%2 else (a[n//2-1]+a[n//2])/2
-def reg(t,y):
-  n=len(t);mt=sum(t)/n;my=sum(y)/n
-  d=sum((x-mt)**2 for x in t)
-  s=sum((x-mt)*(v-my) for x,v in zip(t,y))/d if d else 0.0
-  return my-s*mt,s
-def solve(ts,vs):
-  p=sorted(zip(ts,vs));t=[x[0] for x in p];y=[math.log10(max(x[1],1e-9)) for x in p]
-  m=med(y);ys=sorted(y);cut=None;bg=0.0
-  for i in range(len(ys)-1):
-    g=ys[i+1]-ys[i]
-    if g>0.9 and ys[i+1]<=m+0.3 and g>bg:
-      bg=g;cut=ys[i]
-  a=[i for i,v in enumerate(y) if cut is None or v>cut]
-  t=[t[i] for i in a];y=[y[i] for i in a];n=len(t)
-  if n<15 or t[-1]-t[0]<14:
-    return "insufficient_data",None
-  z=[med(y[max(0,i-1):i+2]) for i in range(n)]
-  k=max(3,n//4);b0=med(z[:k]);b1=med(z[-k:]);pk=max(z);pi=z.index(pk)
-  el=[i for i,v in enumerate(z) if v-b0>=0.25]
-  if pk-b0>=0.35 and abs(b1-b0)<0.20 and pi<n-3 and len(el)>=3:
-    runs=1
-    for j in range(1,len(el)):
-      if t[el[j]]-t[el[j-1]]>7: runs+=1
-    if runs==1 and t[el[-1]]-t[el[0]]>=2:
-      o=el[0];on=(t[o-1]+t[o])/2 if o>0 else t[o]
-      return "spike_recovery",on
-  if b1-b0<0.18 and pk-b0<0.30:
-    return "no_change",None
-  best=None
-  for kk in range(6,n-6):
-    pre=z[:kk];pm=sum(pre)/len(pre)
-    sse=sum((v-pm)**2 for v in pre)
-    a0,sl=reg(t[kk:],z[kk:])
-    sse+=sum((v-(a0+sl*x))**2 for x,v in zip(t[kk:],z[kk:]))
-    if best is None or sse<best[0]: best=(sse,kk)
-  sse,kk=best;fm=sum(z)/n;tot=sum((v-fm)**2 for v in z)
-  if tot<=0 or sse/tot>0.75:
-    return "no_change",None
-  on=(t[kk-1]+t[kk])/2
-  if t[-1]-on<7:
-    return "insufficient_data",None
-  a0,sl=reg(t[kk:],z[kk:])
-  if a0+sl*t[-1]-(a0+sl*t[kk])>=0.15:
-    return "sustained_rise",on
-  return "step_stable",on
-def main():
-  ind=os.environ.get("MAKEFUN_INPUT_DIR","");outd=os.environ.get("MAKEFUN_OUTPUT_DIR","")
-  if ind and outd:
-    fs=[f for f in os.listdir(ind) if f.endswith(".in")]
-    if not fs: fs=os.listdir(ind)
-    for f in fs:
-      d=json.load(open(os.path.join(ind,f),encoding="utf-8"))
-      ts=d.get("timestamps") or d.get("times") or d.get("t")
-      vs=d.get("values") or d.get("amplitudes") or d.get("v")
-      lab,on=solve(ts,vs)
-      o=f.rsplit(".",1)[0]+".out" if "." in f else f+".out"
-      with open(os.path.join(outd,o),"w",encoding="utf-8") as h: h.write(json.dumps({"label":lab,"onset_time":on})+"\n")
-    return
-  d=json.load(sys.stdin);lab,on=solve(d.get("timestamps"),d.get("values"));print(json.dumps({"label":lab,"onset_time":on}))
-if __name__=="__main__": main()
+import json,math,os
+def md(a):
+ a=sorted(a);n=len(a)
+ return a[n//2] if n%2 else (a[n//2-1]+a[n//2])/2
+def q(a,p):
+ a=sorted(a);return a[min(len(a)-1,int(p*len(a)))]
+def cl(t,v):
+ n=len(t)
+ if n<4:return "insufficient_data",None
+ z=[math.log10(x) if x>0 else -9 for x in v]
+ s=sorted(z);g=0;cut=None;m=md(z)
+ for j in range(n-1):
+  d=s[j+1]-s[j]
+  if d>g and s[j+1]<=m+.3 and j+1>=3 and n-j-1>=10:g=d;cut=s[j]
+ A=[i for i in range(n) if g<.5 or z[i]>cut]
+ T=[t[i] for i in A];Y=[z[i] for i in A]
+ if len(T)<15 or T[-1]-T[0]<14 or T[-1]-T[0]<.5*(t[-1]-t[0]):return "insufficient_data",None
+ L=[q(Y[max(0,i-4):i+5],.8) for i in range(len(T))]
+ k=max(3,len(L)//4);b0=md(L[:k]);b1=md(L[-k:]);pk=max(L);ip=L.index(pk);df=b1-b0
+ if pk-b0>=.2 and df<=.6*(pk-b0) and df>=-.1 and ip<len(L)-5 and T[-1]-T[ip]>=7:
+  th=b0+.4*(pk-b0);o=None
+  for i in range(1,len(L)):
+   if L[i]>=th and all(x>=b0+.2*(pk-b0) for x in L[i:i+3]):o=(T[i-1]+T[i])/2;break
+  if o is None:o=T[ip]
+  if sum(x<o-1 for x in T)<6 or T[-1]-o<7:return "insufficient_data",None
+  return "spike_recovery",round(o,4)
+ bs=-1;bk=None
+ for kk in range(6,len(Y)-5):
+  d=abs(md(Y[kk:])-md(Y[:kk]));sc=d*(kk*(len(Y)-kk)/len(Y))**.5
+  if sc>bs:bs=sc;bk=kk
+ if bs<.25 and abs(df)<.07:return "no_change",None
+ th=b0+.15*df;o=None
+ for i in range(1,len(L)):
+  if (df>0 and L[i]>=th or df<0 and L[i]<=th) and all((x>=b0+.1*df) if df>0 else (x<=b0+.1*df) for x in L[i:i+3]):o=(T[i-1]+T[i])/2;break
+ if o is None:o=T[len(L)//2]
+ P=[(T[i],L[i]) for i in range(len(L)) if T[i]>=o];h=max(2,len(P)//3)
+ s0=md([x[1] for x in P[:h]]);s1=md([x[1] for x in P[-h:]]);du=P[-1][0]-P[0][0] or 1;sl=(s1-s0)/du
+ if df>0 and sl>=.006 and s1-s0>=.2:
+  lab="sustained_rise";on=o
+ else:
+  lab="step_stable"
+  W=[md(Y[max(0,i-4):i+5]) for i in range(len(T))];k2=max(3,len(W)//4);c0=md(W[:k2]);c1=md(W[-k2:]);th2=c0+.5*(c1-c0);on=None
+  for i in range(1,len(W)):
+   if (c1>c0 and W[i]>=th2 or c1<c0 and W[i]<=th2) and all((x>=c0+.3*(c1-c0)) if c1>c0 else (x<=c0+.3*(c1-c0)) for x in W[i:i+3]):on=(T[i-1]+T[i])/2;break
+  if on is None:on=(T[bk-1]+T[bk])/2 if bk else o
+ if sum(x<on-1 for x in T)<6 or T[-1]-on<7:return "insufficient_data",None
+ return lab,round(on,4)
+I=os.environ.get("MAKEFUN_INPUT_DIR","");O=os.environ.get("MAKEFUN_OUTPUT_DIR","")
+for f in sorted(os.listdir(I)):
+ if f.endswith(".in"):
+  d=json.load(open(os.path.join(I,f),encoding="utf-8"));l,o=cl(d["timestamps"],d["values"])
+  open(os.path.join(O,f[:-3]+".out"),"w").write(json.dumps({"label":l,"onset_time":o})+"\n")
